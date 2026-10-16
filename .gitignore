@@ -1,0 +1,35 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Models (large binary — train on deploy instead)
+models/model.joblib
+
+# Reports (generated at runtime)
+reports/*.png
+reports/*.csv
+
+# Node
+node_modules/
+frontend/build/
+frontend/.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace

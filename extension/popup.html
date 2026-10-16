@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Segoe UI',Arial,sans-serif;width:340px;padding:16px;background:#0f172a;color:#e2e8f0}
+    h3{font-size:1rem;margin-bottom:10px;color:#f8fafc}
+    #url-text{font-size:.72rem;color:#64748b;word-break:break-all;margin-bottom:12px;min-height:16px}
+    button{width:100%;padding:10px;border-radius:8px;border:none;background:#6366f1;color:#fff;font-weight:600;cursor:pointer;font-size:.95rem;transition:background .2s}
+    button:hover{background:#4f46e5}
+    button:disabled{background:#475569;cursor:not-allowed}
+    #out{margin-top:14px;padding:12px;border-radius:8px;display:none}
+    .safe{background:#052e16;border:1px solid #16a34a}
+    .suspicious{background:#1c1500;border:1px solid #ca8a04}
+    .phishing{background:#200000;border:1px solid #dc2626}
+    .vl{font-size:1.1rem;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+    .safe .vl{color:#4ade80}.suspicious .vl{color:#facc15}.phishing .vl{color:#f87171}
+    .sc{font-size:.8rem;color:#94a3b8}
+    .rl{margin-top:8px;padding-left:14px}
+    .rl li{font-size:.76rem;color:#94a3b8;margin-bottom:3px}
+    .err-msg{color:#f87171;font-size:.82rem;margin-top:10px}
+  </style>
+</head>
+<body>
+  <h3>🛡️ Phishing URL Checker</h3>
+  <div id="url-text">Loading current tab...</div>
+  <button id="btn">Check This Page</button>
+  <div id="out"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Phishing URL Detector — ML-Powered Safety Check</title>
+  <meta name="description" content="Free ML-powered phishing URL detector. Paste any URL to get an instant safe/suspicious/phishing verdict with SHAP-based explanations."/>
+  <meta property="og:title" content="Phishing URL Detector"/>
+  <meta property="og:description" content="ML-powered phishing URL detection with plain-English explanations."/>
+  <style>
+    /* ── reset & base ─────────────────────────────────────────────────── */
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#0f172a;--surface:#1e293b;--border:#334155;
+      --text:#e2e8f0;--muted:#94a3b8;--accent:#6366f1;--accent-hover:#4f46e5;
+      --safe:#4ade80;--safe-bg:#052e16;--safe-border:#16a34a;
+      --warn:#facc15;--warn-bg:#1c1500;--warn-border:#ca8a04;
+      --danger:#f87171;--danger-bg:#200000;--danger-border:#dc2626;
+      --radius:10px;--radius-sm:6px;
+    }
+    html{scroll-behavior:smooth}
+    body{font-family:'Segoe UI',system-ui,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;line-height:1.55}
+    a{color:var(--accent)}
+    code{font-family:'Consolas','Fira Code',monospace;font-size:.85em;background:var(--surface);padding:1px 6px;border-radius:3px}
+
+    /* ── layout ───────────────────────────────────────────────────────── */
+    .page{max-width:860px;margin:0 auto;padding:0 18px 64px}
+
+    /* ── nav ──────────────────────────────────────────────────────────── */
+    nav{background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+    .nav-inner{max-width:860px;margin:0 auto;display:flex;align-items:center;gap:0;padding:0 18px;height:52px}
+    .nav-logo{font-weight:700;font-size:1rem;color:#f8fafc;margin-right:auto;text-decoration:none}
+    .nav-logo span{color:var(--accent)}
+    .tab-btn{background:none;border:none;color:var(--muted);font-size:.87rem;font-weight:500;
+             padding:0 14px;height:52px;cursor:pointer;border-bottom:2px solid transparent;
+             transition:color .15s,border-color .15s}
+    .tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:700}
+    .tab-btn:hover:not(.active){color:var(--text)}
+
+    /* ── hero ─────────────────────────────────────────────────────────── */
+    .hero{text-align:center;padding:52px 0 36px}
+    .hero h1{font-size:2.6rem;font-weight:800;letter-spacing:-.5px;line-height:1.15;margin-bottom:12px}
+    .hero h1 .hl{background:linear-gradient(135deg,#818cf8,#6366f1);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .hero p{color:var(--muted);font-size:1.05rem;max-width:520px;margin:0 auto 32px}
+
+    /* ── check box ────────────────────────────────────────────────────── */
+    .check-row{display:flex;gap:10px;max-width:640px;margin:0 auto 10px}
+    .check-input{flex:1;padding:13px 16px;border-radius:var(--radius);border:1px solid var(--border);
+                 background:var(--surface);color:var(--text);font-size:1rem;outline:none;
+                 transition:border-color .2s}
+    .check-input:focus{border-color:var(--accent)}
+    .check-input::placeholder{color:#475569}
+    .check-btn{padding:13px 26px;border-radius:var(--radius);border:none;background:var(--accent);
+               color:#fff;font-size:1rem;font-weight:700;cursor:pointer;transition:background .2s;white-space:nowrap}
+    .check-btn:hover:not(:disabled){background:var(--accent-hover)}
+    .check-btn:disabled{background:#475569;cursor:not-allowed}
+    .examples{text-align:center;font-size:.8rem;color:#475569;margin-bottom:6px}
+    .examples a{color:#475569;cursor:pointer;text-decoration:underline dotted}
+    .examples a:hover{color:var(--muted)}
+
+    /* ── error ────────────────────────────────────────────────────────── */
+    .err-box{background:var(--danger-bg);border:1px solid var(--danger-border);border-radius:var(--radius);
+             padding:12px 16px;color:var(--danger);font-size:.9rem;margin:12px 0}
+
+    /* ── result card ──────────────────────────────────────────────────── */
+    .result-card{border-radius:14px;padding:22px 26px;margin:20px 0;border:1px solid}
+    .card-safe{background:var(--safe-bg);border-color:var(--safe-border)}
+    .card-suspicious{background:var(--warn-bg);border-color:var(--warn-border)}
+    .card-phishing{background:var(--danger-bg);border-color:var(--danger-border)}
+    .verdict-label{font-size:1.7rem;font-weight:800;text-transform:uppercase;letter-spacing:2px}
+    .card-safe .verdict-label{color:var(--safe)}
+    .card-suspicious .verdict-label{color:var(--warn)}
+    .card-phishing .verdict-label{color:var(--danger)}
+    .bar-wrap{background:#0f172a;border-radius:99px;height:9px;overflow:hidden;margin:13px 0 5px}
+    .bar-fill{height:100%;border-radius:99px;transition:width .7s cubic-bezier(.4,0,.2,1)}
+    .card-safe .bar-fill{background:var(--safe)}
+    .card-suspicious .bar-fill{background:var(--warn)}
+    .card-phishing .bar-fill{background:var(--danger)}
+    .score-txt{font-size:.82rem;color:var(--muted)}
+    .url-txt{font-size:.78rem;color:#475569;word-break:break-all;margin-top:8px}
+
+    /* ── reasons ──────────────────────────────────────────────────────── */
+    .sec-title{font-weight:700;color:#cbd5e1;font-size:.76rem;text-transform:uppercase;
+               letter-spacing:1px;margin:22px 0 10px}
+    .reason-row{display:flex;align-items:center;gap:12px;background:var(--surface);
+                border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:7px}
+    .reason-name{font-size:.87rem;font-weight:600}
+    .reason-desc{font-size:.73rem;color:#64748b;margin-top:1px}
+    .reason-val{font-size:.79rem;color:var(--muted);white-space:nowrap}
+    .imp-up{color:var(--danger);font-weight:700;font-size:.84rem;white-space:nowrap}
+    .imp-down{color:var(--safe);font-weight:700;font-size:.84rem;white-space:nowrap}
+
+    /* ── features grid ────────────────────────────────────────────────── */
+    details{margin-top:18px}
+    summary{cursor:pointer;color:#64748b;font-size:.82rem;user-select:none;padding:4px 0}
+    .feat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:8px;margin-top:10px}
+    .feat-cell{background:var(--surface);border-radius:var(--radius-sm);padding:8px 12px}
+    .feat-key{font-size:.7rem;color:#64748b}
+    .feat-val{font-weight:700;font-size:.9rem;margin-top:2px}
+
+    /* ── batch tab ────────────────────────────────────────────────────── */
+    .batch-area{width:100%;min-height:130px;padding:12px 16px;border-radius:var(--radius);
+                border:1px solid var(--border);background:var(--surface);color:var(--text);
+                font-size:.9rem;resize:vertical;outline:none;font-family:monospace;line-height:1.55}
+    .batch-area:focus{border-color:var(--accent)}
+    .kpi-row{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}
+    .kpi{background:var(--surface);border-radius:var(--radius);padding:14px 20px;text-align:center;flex:1;min-width:90px}
+    .kpi-val{font-size:1.8rem;font-weight:800}
+    .kpi-lbl{font-size:.74rem;color:var(--muted);margin-top:4px}
+    .tbl-wrap{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;overflow-x:auto}
+    table{width:100%;border-collapse:collapse;font-size:.83rem}
+    thead{background:var(--surface)}
+    th{padding:10px 14px;text-align:left;color:var(--muted);font-weight:600;white-space:nowrap}
+    td{padding:8px 14px;border-top:1px solid var(--border);vertical-align:middle}
+    .badge{padding:2px 10px;border-radius:99px;font-size:.71rem;font-weight:700;text-transform:uppercase;white-space:nowrap}
+    .badge-safe{background:#14532d;color:var(--safe)}
+    .badge-suspicious{background:#422006;color:var(--warn)}
+    .badge-phishing{background:#450a0a;color:var(--danger)}
+
+    /* ── dashboard tab ────────────────────────────────────────────────── */
+    .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:24px 0}
+    @media(max-width:600px){.chart-grid{grid-template-columns:1fr}}
+    .chart-card{background:var(--surface);border-radius:var(--radius);padding:18px}
+    .chart-title{font-weight:600;color:#cbd5e1;font-size:.87rem;margin-bottom:14px}
+    .mini-bar-wrap{margin-bottom:8px}
+    .mini-bar-label{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-bottom:3px}
+    .mini-bar-bg{background:#0f172a;border-radius:99px;height:7px;overflow:hidden}
+    .mini-bar-fill{height:100%;border-radius:99px;transition:width .6s ease}
+    .metric-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+    .metric-cell{background:#0f172a;border-radius:var(--radius-sm);padding:10px 14px}
+    .metric-key{font-size:.7rem;color:#64748b;text-transform:uppercase;letter-spacing:.5px}
+    .metric-val{font-weight:700;font-size:1.05rem;margin-top:4px}
+    .pie-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;justify-content:center}
+    .pie-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:middle}
+    .pie-label{font-size:.78rem;color:var(--muted)}
+    canvas{display:block}
+
+    /* ── about tab ────────────────────────────────────────────────────── */
+    .about-section{margin-bottom:36px}
+    .about-section h2{font-size:1.15rem;font-weight:700;margin-bottom:10px;color:#f1f5f9}
+    .about-section p,.about-section li{color:var(--muted);font-size:.92rem;line-height:1.7;margin-bottom:6px}
+    .about-section ul,.about-section ol{padding-left:20px}
+    .feat-table{width:100%;border-collapse:collapse;font-size:.82rem;margin-top:10px}
+    .feat-table th{padding:8px 12px;text-align:left;background:var(--surface);color:var(--muted);font-weight:600}
+    .feat-table td{padding:7px 12px;border-top:1px solid var(--border);color:var(--muted)}
+    .feat-table tr:nth-child(even) td{background:#151e30}
+    .pipeline-step{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px}
+    .step-num{background:var(--accent);color:#fff;font-weight:700;width:28px;height:28px;
+              border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.85rem;flex-shrink:0}
+    .step-text strong{display:block;margin-bottom:3px}
+    .step-text{font-size:.88rem;color:var(--muted)}
+    .tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.73rem;font-weight:600;
+         background:var(--surface);color:#818cf8;border:1px solid #334155;margin:2px 2px 2px 0}
+
+    /* ── spinner ──────────────────────────────────────────────────────── */
+    .spin{display:inline-block;width:15px;height:15px;border:3px solid #475569;
+          border-top-color:var(--accent);border-radius:50%;animation:spin .65s linear infinite;
+          vertical-align:middle;margin-right:6px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    /* ── footer ───────────────────────────────────────────────────────── */
+    footer{border-top:1px solid var(--border);padding:20px 18px;text-align:center;
+           font-size:.78rem;color:#475569;max-width:860px;margin:0 auto}
+
+    /* ── responsive ───────────────────────────────────────────────────── */
+    @media(max-width:540px){
+      .hero h1{font-size:1.9rem}
+      .check-row{flex-direction:column}
+      .check-btn{width:100%}
+      .nav-inner{padding:0 12px}
+      .tab-btn{padding:0 9px;font-size:.8rem}
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Navigation ─────────────────────────────────────────────────────── -->
+<nav aria-label="Main navigation">
+  <div class="nav-inner">
+    <a class="nav-logo" href="#" onclick="showTab('check')">🛡️ <span>Phishing</span>Detector</a>
+    <button class="tab-btn active" data-tab="check"     onclick="showTab('check')">🔍 Check URL</button>
+    <button class="tab-btn"        data-tab="batch"     onclick="showTab('batch')">📋 Batch</button>
+    <button class="tab-btn"        data-tab="dashboard" onclick="showTab('dashboard')">📊 Dashboard</button>
+    <button class="tab-btn"        data-tab="about"     onclick="showTab('about')">ℹ️ About</button>
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     TAB 1 — CHECK URL
+═══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-check" class="page">
+  <div class="hero">
+    <h1>Is this URL <span class="hl">safe or phishing?</span></h1>
+    <p>Paste any URL below. Our ML model checks 18 URL features in milliseconds and explains exactly why it flagged it.</p>
+  </div>
+
+  <div class="check-row">
+    <input id="urlInput" class="check-input"
+           placeholder="https://example.com/login?verify=1"
+           onkeydown="if(event.key==='Enter')checkURL()"
+           aria-label="URL to check"/>
+    <button id="checkBtn" class="check-btn" onclick="checkURL()">Check URL</button>
+  </div>
+  <div class="examples">
+    Try: <a onclick="tryURL('https://www.google.com')">google.com</a> ·
+         <a onclick="tryURL('http://paypal-secure-verify.free.tk/login?id=123')">fake PayPal</a> ·
+         <a onclick="tryURL('http://192.168.1.100/update')">raw IP</a> ·
+         <a onclick="tryURL('https://bit.ly/3xfake')">shortener</a>
+  </div>
+
+  <div id="checkErr" class="err-box" style="display:none"></div>
+  <div id="checkResult" style="display:none"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     TAB 2 — BATCH
+═══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-batch" class="page" style="display:none">
+  <div style="padding-top:36px">
+    <h1 style="font-size:1.8rem;font-weight:800;margin-bottom:8px">Batch Check</h1>
+    <p style="color:var(--muted);margin-bottom:22px;font-size:.93rem">
+      Paste one URL per line (max 100). All URLs are classified in a single request.
+    </p>
+
+    <textarea id="batchInput" class="batch-area"
+              placeholder="https://google.com&#10;http://login-paypal.tk/verify&#10;https://github.com&#10;http://bit.ly/3xfake"></textarea>
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+      <button id="batchBtn" class="check-btn" onclick="batchCheck()">Check All URLs</button>
+      <button class="check-btn" style="background:var(--surface);border:1px solid var(--border);color:var(--muted)"
+              onclick="loadBatchSamples()">Load sample URLs</button>
+    </div>
+
+    <div id="batchErr" class="err-box" style="display:none"></div>
+    <div id="batchResults" style="display:none;margin-top:24px"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     TAB 3 — DASHBOARD
+═══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-dashboard" class="page" style="display:none">
+  <div style="padding-top:36px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:22px;flex-wrap:wrap;gap:10px">
+      <div>
+        <h1 style="font-size:1.8rem;font-weight:800;margin-bottom:4px">Live Dashboard</h1>
+        <p style="color:var(--muted);font-size:.87rem" id="dashSubtitle">Scanning demo URLs against the live model…</p>
+      </div>
+      <button class="check-btn" style="padding:8px 16px;font-size:.85rem;background:var(--surface);
+              border:1px solid var(--border);color:var(--muted)" onclick="loadDashboard()">↻ Refresh</button>
+    </div>
+    <div id="dashContent"><div style="text-align:center;padding:60px;color:var(--muted)"><span class="spin"></span> Loading…</div></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     TAB 4 — ABOUT
+═══════════════════════════════════════════════════════════════════════ -->
+<div id="tab-about" class="page" style="display:none">
+  <div style="padding-top:36px">
+
+    <div class="about-section">
+      <h2>📌 What is this?</h2>
+      <p>A machine-learning system that analyses the <strong>structure</strong> of a URL — without loading the page — and classifies it as <strong>safe</strong>, <strong>suspicious</strong> or <strong>phishing</strong>. Every verdict is explained in plain English using SHAP values.</p>
+      <p>Built as an M.Sc. Cyber Security &amp; Cyber Law Semester 4 Major Project (05CS2401), Marwadi University.</p>
+    </div>
+
+    <div class="about-section">
+      <h2>🔬 How does it work?</h2>
+      <div class="pipeline-step"><div class="step-num">1</div><div class="step-text"><strong>Feature Extraction</strong>The URL is parsed into 18 numeric signals — length, subdomain depth, suspicious keywords, entropy, IP usage, etc. No internet request is made.</div></div>
+      <div class="pipeline-step"><div class="step-num">2</div><div class="step-text"><strong>ML Classification</strong>A Random Forest / XGBoost model trained on thousands of labelled phishing and legitimate URLs scores the features and outputs a probability (0–1).</div></div>
+      <div class="pipeline-step"><div class="step-num">3</div><div class="step-text"><strong>Verdict</strong>Score ≥ 0.80 → <span style="color:var(--danger)">Phishing</span> · 0.50–0.79 → <span style="color:var(--warn)">Suspicious</span> · &lt; 0.50 → <span style="color:var(--safe)">Safe</span></div></div>
+      <div class="pipeline-step"><div class="step-num">4</div><div class="step-text"><strong>SHAP Explanation</strong>SHAP assigns each feature a positive or negative contribution to the verdict, so you can see <em>exactly why</em> a URL was flagged.</div></div>
+    </div>
+
+    <div class="about-section">
+      <h2>📐 The 18 URL Features</h2>
+      <table class="feat-table">
+        <thead><tr><th>Feature</th><th>Why it helps detect phishing</th></tr></thead>
+        <tbody>
+          <tr><td><code>url_length</code></td><td>Phishing URLs are often long to hide the real domain</td></tr>
+          <tr><td><code>host_length</code></td><td>Very long hostnames are suspicious</td></tr>
+          <tr><td><code>path_length</code></td><td>Extra-long paths obscure the true destination</td></tr>
+          <tr><td><code>num_dots</code></td><td>Many dots = many subdomains (login.bank.evil.com)</td></tr>
+          <tr><td><code>num_hyphens</code></td><td>secure-bank-login style names are common fakes</td></tr>
+          <tr><td><code>num_digits / digit_ratio</code></td><td>Randomly-generated domains have many digits</td></tr>
+          <tr><td><code>num_subdomains</code></td><td>Deep nesting hides a malicious domain</td></tr>
+          <tr><td><code>has_at</code></td><td>@ symbol can hide the real destination host</td></tr>
+          <tr><td><code>has_ip_host</code></td><td>Legitimate sites rarely use a bare IP address</td></tr>
+          <tr><td><code>uses_https</code></td><td>HTTPS alone does not mean safe, but the pattern carries signal</td></tr>
+          <tr><td><code>num_params</code></td><td>Many query params can encode tracking or redirect chains</td></tr>
+          <tr><td><code>suspicious_words</code></td><td>login, verify, upi, kyc, bank appear in lures</td></tr>
+          <tr><td><code>is_shortener</code></td><td>URL shorteners hide the true destination</td></tr>
+          <tr><td><code>host_entropy</code></td><td>Randomly-generated domains look "noisy"</td></tr>
+          <tr><td><code>has_port</code></td><td>Explicit port numbers are unusual for legitimate sites</td></tr>
+          <tr><td><code>has_punycode</code></td><td>xn-- indicates look-alike international characters</td></tr>
+          <tr><td><code>tld_length</code></td><td>Unusual or long TLDs (.xyz, .tk) are a weak signal</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="about-section">
+      <h2>🤖 Models Compared</h2>
+      <p>Three classifiers were trained and evaluated on a time-based split (train on oldest 70%, test on newest 30%):</p>
+      <ul>
+        <li><strong>Logistic Regression</strong> — simple interpretable baseline</li>
+        <li><strong>Random Forest</strong> (300 trees) — strong ensemble, SHAP-explainable</li>
+        <li><strong>XGBoost</strong> (300 estimators, depth 6) — gradient-boosted trees</li>
+      </ul>
+      <p style="margin-top:10px">The best model by F1 score is saved and served by the API.</p>
+    </div>
+
+    <div class="about-section">
+      <h2>⚠️ Limitations</h2>
+      <ul>
+        <li>URL-only features cannot catch phishing <em>hosted on trusted domains</em> (e.g. Google Docs links)</li>
+        <li>The model is trained on synthetic data by default — swap in real PhishTank + Tranco data for production accuracy</li>
+        <li>Adversarial evasion: adding subdomains, removing keywords, or padding paths can reduce recall</li>
+        <li>No page content or certificate analysis is performed</li>
+      </ul>
+    </div>
+
+    <div class="about-section">
+      <h2>🛠️ Tech Stack</h2>
+      <p>
+        <span class="tag">Python 3.12</span>
+        <span class="tag">FastAPI</span>
+        <span class="tag">scikit-learn</span>
+        <span class="tag">XGBoost</span>
+        <span class="tag">SHAP</span>
+        <span class="tag">pandas</span>
+        <span class="tag">tldextract</span>
+        <span class="tag">uvicorn</span>
+        <span class="tag">HTML/CSS/JS</span>
+      </p>
+    </div>
+
+    <div class="about-section">
+      <h2>📜 Legal &amp; Ethical Notes</h2>
+      <ul>
+        <li>No user URLs are stored or logged — all analysis is stateless</li>
+        <li>Do not use this tool to test real phishing attacks on real people</li>
+        <li>Governed by the Information Technology Act 2000 and DPDP Act 2023 (India)</li>
+        <li>Dataset sources: PhishTank, OpenPhish, Tranco, Kaggle</li>
+      </ul>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Footer ──────────────────────────────────────────────────────────── -->
+<footer>
+  🛡️ Phishing URL Detector &nbsp;·&nbsp;
+  M.Sc. Cyber Security &amp; Cyber Law &nbsp;·&nbsp; 05CS2401 &nbsp;·&nbsp;
+  Marwadi University &nbsp;·&nbsp;
+  <a href="/docs" target="_blank">API Docs</a>
+</footer>
+
+<script>
+/* ════════════════════════════════════════════════════════════════════════
+   GLOBALS
+════════════════════════════════════════════════════════════════════════ */
+const API = '';   // empty = same origin; set to full URL for separate deploy
+
+const SAMPLE_URLS = [
+  'https://www.google.com',
+  'https://accounts.google.com/signin',
+  'https://github.com',
+  'https://www.amazon.com/deals',
+  'https://stackoverflow.com',
+  'http://secure-login.example.xyz/verify?id=1',
+  'http://paypal-account-verify.free-login.tk/update',
+  'http://bit.ly/3xfake',
+  'http://192.168.1.100/login',
+  'http://login-bank-upi-kyc.xyz/verify?token=abcd1234',
+  'https://www.wikipedia.org',
+  'http://xn--googIe.com/phish',
+];
+
+/* ════════════════════════════════════════════════════════════════════════
+   TAB SWITCHING
+════════════════════════════════════════════════════════════════════════ */
+function showTab(name) {
+  ['check','batch','dashboard','about'].forEach(t => {
+    const el  = document.getElementById('tab-' + t);
+    const btn = document.querySelector(`[data-tab="${t}"]`);
+    if (el)  el.style.display  = t === name ? '' : 'none';
+    if (btn) btn.classList.toggle('active', t === name);
+  });
+  if (name === 'dashboard') loadDashboard();
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   TAB 1 — CHECK URL
+════════════════════════════════════════════════════════════════════════ */
+function tryURL(u) {
+  document.getElementById('urlInput').value = u;
+  checkURL();
+}
+
+async function checkURL() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) return;
+  const btn = document.getElementById('checkBtn');
+  const err = document.getElementById('checkErr');
+  const res = document.getElementById('checkResult');
+
+  btn.disabled    = true;
+  btn.innerHTML   = '<span class="spin"></span>Checking…';
+  err.style.display = 'none';
+  res.style.display = 'none';
+
+  try {
+    const r = await fetch(API + '/check', {
+      method:  'POST',
+      headers: {'Content-Type': 'application/json'},
+      body:    JSON.stringify({url}),
+    });
+    if (!r.ok) throw new Error('Server returned ' + r.status);
+    const d = await r.json();
+    renderResult(d);
+  } catch(e) {
+    err.textContent  = '⚠️ ' + e.message + ' — is the API running on port 8000?';
+    err.style.display = 'block';
+  } finally {
+    btn.disabled   = false;
+    btn.textContent = 'Check URL';
+  }
+}
+
+function renderResult(d) {
+  const pct = Math.round(d.score * 100);
+  const cls = d.verdict;
+
+  let reasonsHTML = '';
+  (d.reasons || []).forEach(r => {
+    const pos = r.impact > 0;
+    reasonsHTML += `
+      <div class="reason-row">
+        <div style="flex:1">
+          <div class="reason-name">${r.feature}</div>
+          <div class="reason-desc">${r.description || ''}</div>
+        </div>
+        <div class="reason-val">value: <b>${r.value}</b></div>
+        <div class="${pos ? 'imp-up' : 'imp-down'}">${pos ? '+' : ''}${r.impact.toFixed(3)}</div>
+      </div>`;
+  });
+
+  let featHTML = '';
+  Object.entries(d.features || {}).forEach(([k, v]) => {
+    featHTML += `<div class="feat-cell"><div class="feat-key">${k}</div><div class="feat-val">${v}</div></div>`;
+  });
+
+  const el = document.getElementById('checkResult');
+  el.innerHTML = `
+    <div class="result-card card-${cls}">
+      <div class="verdict-label">${cls === 'safe' ? '✅ ' : cls === 'suspicious' ? '⚠️ ' : '🚨 '}${cls}</div>
+      <div class="bar-wrap"><div class="bar-fill" style="width:${pct}%"></div></div>
+      <div class="score-txt">Phishing probability: <strong>${pct}%</strong></div>
+      <div class="url-txt">${escHtml(d.url)}</div>
+    </div>
+    ${reasonsHTML ? `<div class="sec-title">Top Reasons (SHAP)</div>${reasonsHTML}` : ''}
+    ${featHTML ? `<details><summary>View all 18 extracted features ▾</summary>
+      <div class="feat-grid">${featHTML}</div></details>` : ''}
+  `;
+  el.style.display = 'block';
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   TAB 2 — BATCH
+════════════════════════════════════════════════════════════════════════ */
+function loadBatchSamples() {
+  document.getElementById('batchInput').value = SAMPLE_URLS.join('\n');
+}
+
+async function batchCheck() {
+  const urls = document.getElementById('batchInput').value
+    .split('\n').map(s => s.trim()).filter(Boolean);
+  if (!urls.length) return;
+
+  const btn = document.getElementById('batchBtn');
+  const err = document.getElementById('batchErr');
+  const res = document.getElementById('batchResults');
+
+  btn.disabled    = true;
+  btn.innerHTML   = '<span class="spin"></span>Checking…';
+  err.style.display = 'none';
+  res.style.display = 'none';
+
+  try {
+    const r = await fetch(API + '/batch', {
+      method:  'POST',
+      headers: {'Content-Type': 'application/json'},
+      body:    JSON.stringify({urls}),
+    });
+    if (!r.ok) throw new Error('Server returned ' + r.status);
+    const d = await r.json();
+    renderBatch(d);
+  } catch(e) {
+    err.textContent   = '⚠️ ' + e.message;
+    err.style.display = 'block';
+  } finally {
+    btn.disabled    = false;
+    btn.textContent = 'Check All URLs';
+  }
+}
+
+function renderBatch(d) {
+  const s = d.summary;
+  let rows = '';
+  d.results.forEach((r, i) => {
+    const v   = r.verdict || 'safe';
+    const pct = r.score != null ? Math.round(r.score * 100) : '?';
+    rows += `<tr>
+      <td>${i+1}</td>
+      <td><span class="badge badge-${v}">${v}</span></td>
+      <td>${pct}%</td>
+      <td title="${escHtml(r.url)}" style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(r.url)}</td>
+    </tr>`;
+  });
+
+  document.getElementById('batchResults').innerHTML = `
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-val" style="color:var(--safe)">${s.safe}</div><div class="kpi-lbl">Safe</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:var(--warn)">${s.suspicious}</div><div class="kpi-lbl">Suspicious</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:var(--danger)">${s.phishing}</div><div class="kpi-lbl">Phishing</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:#818cf8">${s.total}</div><div class="kpi-lbl">Total</div></div>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Verdict</th><th>Score</th><th>URL</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+  document.getElementById('batchResults').style.display = 'block';
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   TAB 3 — DASHBOARD
+════════════════════════════════════════════════════════════════════════ */
+let dashLoaded = false;
+
+async function loadDashboard() {
+  const el = document.getElementById('dashContent');
+  el.innerHTML = '<div style="text-align:center;padding:60px;color:var(--muted)"><span class="spin"></span> Loading…</div>';
+
+  try {
+    const [batchRes, healthRes] = await Promise.all([
+      fetch(API + '/batch', {
+        method:  'POST',
+        headers: {'Content-Type': 'application/json'},
+        body:    JSON.stringify({urls: SAMPLE_URLS}),
+      }),
+      fetch(API + '/health'),
+    ]);
+    const batch  = await batchRes.json();
+    const health = await healthRes.json();
+
+    document.getElementById('dashSubtitle').textContent =
+      `${SAMPLE_URLS.length} demo URLs · Model: ${health.model || '—'}`;
+
+    renderDashboard(batch, health);
+    dashLoaded = true;
+  } catch(e) {
+    el.innerHTML = `<div class="err-box">⚠️ ${e.message} — make sure the API is running.</div>`;
+  }
+}
+
+function renderDashboard(batch, health) {
+  const s       = batch.summary;
+  const metrics = health.metrics || {};
+  const results = batch.results  || [];
+
+  /* score bars per URL */
+  const bars = results.map(r => {
+    const v   = r.verdict || 'safe';
+    const pct = Math.round((r.score || 0) * 100);
+    const col = v === 'phishing' ? 'var(--danger)' : v === 'suspicious' ? 'var(--warn)' : 'var(--safe)';
+    const label = (r.url || '').replace(/^https?:\/\//, '').slice(0, 40);
+    return `<div class="mini-bar-wrap">
+      <div class="mini-bar-label"><span>${escHtml(label)}</span><span>${pct}%</span></div>
+      <div class="mini-bar-bg"><div class="mini-bar-fill" style="width:${pct}%;background:${col}"></div></div>
+    </div>`;
+  }).join('');
+
+  /* donut SVG */
+  const total = s.safe + s.suspicious + s.phishing || 1;
+  const donut = buildDonut([
+    {val: s.safe,       col: '#4ade80'},
+    {val: s.suspicious, col: '#facc15'},
+    {val: s.phishing,   col: '#f87171'},
+  ], total);
+
+  /* metric cells */
+  const metricCells = Object.entries(metrics)
+    .filter(([k]) => k !== 'model')
+    .map(([k, v]) => `
+      <div class="metric-cell">
+        <div class="metric-key">${k.replace(/_/g,' ')}</div>
+        <div class="metric-val">${typeof v === 'number' ? (v > 1 ? v.toFixed(2) : (v*100).toFixed(1)+'%') : v}</div>
+      </div>`).join('');
+
+  document.getElementById('dashContent').innerHTML = `
+    <!-- KPIs -->
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-val" style="color:var(--safe)">${s.safe}</div><div class="kpi-lbl">Safe</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:var(--warn)">${s.suspicious}</div><div class="kpi-lbl">Suspicious</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:var(--danger)">${s.phishing}</div><div class="kpi-lbl">Phishing</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:#818cf8">${s.total}</div><div class="kpi-lbl">Total</div></div>
+    </div>
+
+    <!-- Charts row -->
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-title">Verdict Distribution</div>
+        ${donut}
+        <div class="pie-legend">
+          <span><span class="pie-dot" style="background:#4ade80"></span><span class="pie-label">Safe (${s.safe})</span></span>
+          <span><span class="pie-dot" style="background:#facc15"></span><span class="pie-label">Suspicious (${s.suspicious})</span></span>
+          <span><span class="pie-dot" style="background:#f87171"></span><span class="pie-label">Phishing (${s.phishing})</span></span>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Phishing Score per URL</div>
+        ${bars}
+      </div>
+    </div>
+
+    <!-- Model metrics -->
+    ${metricCells ? `
+    <div class="chart-card" style="margin-bottom:20px">
+      <div class="chart-title">Model Performance Metrics</div>
+      <div class="metric-grid">${metricCells}</div>
+    </div>` : ''}
+  `;
+}
+
+function buildDonut(slices, total) {
+  const r = 60, cx = 80, cy = 80, stroke = 22;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+  let paths  = '';
+  slices.forEach(({val, col}) => {
+    const pct   = val / total;
+    const dash  = pct * circ;
+    const gap   = circ - dash;
+    paths += `<circle cx="${cx}" cy="${cy}" r="${r}"
+      fill="none" stroke="${col}" stroke-width="${stroke}"
+      stroke-dasharray="${dash} ${gap}"
+      stroke-dashoffset="${-offset}"
+      transform="rotate(-90 ${cx} ${cy})"/>`;
+    offset += dash;
+  });
+  return `<svg viewBox="0 0 160 160" style="width:140px;display:block;margin:0 auto">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1e293b" stroke-width="${stroke}"/>
+    ${paths}
+    <text x="${cx}" y="${cy+6}" text-anchor="middle" fill="#f8fafc" font-size="20" font-weight="700">${total}</text>
+  </svg>`;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   UTILS
+════════════════════════════════════════════════════════════════════════ */
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* init */
+showTab('check');
+</script>
+</body>
+</html>

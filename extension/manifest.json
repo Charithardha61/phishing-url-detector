@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Phishing URL Checker",
+  "version": "1.0",
+  "description": "Checks the current tab URL against a local ML model. Requires the Phishing Detector API running on port 8000.",
+  "permissions": ["activeTab"],
+  "host_permissions": ["http://127.0.0.1:8000/*"],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}
