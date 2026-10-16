@@ -1,11 +1,12 @@
 services:
   - type: web
     name: phishing-detector
+    runtime: python
     env: python
     plan: free
     region: oregon
-    buildCommand: pip install -r requirements.txt
-    startCommand: python start.py
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "python start.py"
     envVars:
       - key: ENVIRONMENT
         value: production
