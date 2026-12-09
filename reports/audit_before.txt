@@ -1,0 +1,6 @@
+﻿       https  has_path  length
+label                         
+0       1.00      0.86   27.44
+1       0.61      0.27   52.45
+
+label 0 = legit, label 1 = phishing
