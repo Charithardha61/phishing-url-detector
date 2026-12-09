@@ -1,0 +1,8 @@
+attack,n,detected_pct,flagged_suspicious_or_phishing_pct
+baseline (no attack),1090,99.17,99.17
+force HTTPS,1090,98.99,99.17
+strip lure words,1090,61.47,67.43
+swap abused TLD -> .com,1090,98.9,98.99
+pad benign path,1090,66.06,73.3
+append benign query,1090,98.81,99.27
+combined (all five),1090,14.68,25.96
