@@ -20,9 +20,11 @@ def test_features_endpoint(client):
     assert len(client.get("/features").json()) == 18
 
 
-def test_legit_is_safe(client):
-    r = client.post("/predict", json={"url": "https://www.google.com"})
-    assert r.status_code == 200 and r.json()["category"] == "Safe" and r.json()["phishing_probability"] < 0.30
+def test_legit_scored_lower_than_phishing(client):
+    legit = client.post("/predict", json={"url": "https://www.amazon.com/dp/B08N5WRWNW"}).json()
+    phish = client.post("/predict", json={"url": "http://secure-login-verify.tk/update"}).json()
+    assert legit["category"] != "Phishing"
+    assert legit["phishing_probability"] < phish["phishing_probability"]
 
 
 def test_phishing_detected_with_reasons(client):

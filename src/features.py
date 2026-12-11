@@ -72,6 +72,15 @@ def normalize_url(url: str) -> str:
     return url
 
 
+def canonicalize_url(url: str) -> str:
+    """Remove dataset-formatting artefacts: scheme -> http://, leading www., lone trailing slash."""
+    rest = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://", "", url.strip())
+    rest = re.sub(r"^www\d?\.", "", rest, flags=re.I)
+    if re.fullmatch(r"[^/?#]+/", rest):
+        rest = rest[:-1]
+    return "http://" + rest
+
+
 def extract_features(url: str) -> dict:
     p = urlparse(url)
     host = (p.hostname or "").lower()

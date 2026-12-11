@@ -1,5 +1,5 @@
 """FastAPI backend: /predict (+/check alias), /batch, /health, /features, web UI at /."""
-import os, time
+import os, re, time
 from contextlib import asynccontextmanager
 from typing import List, Optional
 import joblib, pandas as pd
@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, field_validator
-from features import FEATURE_NAMES, FEATURE_DESCRIPTIONS, normalize_url, extract_features
+from features import FEATURE_NAMES, FEATURE_DESCRIPTIONS, normalize_url, extract_features, canonicalize_url
 from explain import Explainer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -82,7 +82,8 @@ def _summary(cat, reasons):
 
 def analyse(url, explain=True):
     b = _bundle(); t0 = time.perf_counter()
-    cols = b["feature_columns"]; X = _frame(url, cols)
+    cols = b["feature_columns"]
+    X = _frame(canonicalize_url(url) if b.get("strip_scheme") else url, cols)   # same canonical form as training
     p = float(b["model"].predict_proba(X)[0, 1]); cat = classify(p, b["thresholds"])
     reasons = STATE["explainer"].explain(X) if explain else []
     return dict(url=url, category=cat, phishing_probability=round(p, 4), shap_explanation=reasons,
@@ -120,7 +121,7 @@ def health():
     if not b:
         return {"status": "model_missing"}
     return {"status": "ok", "model": b["model_name"], "metrics": b["metrics"], "thresholds": b["thresholds"],
-            "n_features": len(b["feature_columns"]), "explainer": STATE["explainer"].mode, "trained_at": b["trained_at"]}
+            "n_features": len(b["feature_columns"]), "scheme_normalised": b.get("strip_scheme", False), "class_matched": b.get("matched", False), "explainer": STATE["explainer"].mode, "trained_at": b["trained_at"]}
 
 
 @app.get("/features")

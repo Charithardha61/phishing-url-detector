@@ -27,7 +27,7 @@ def registered_domain(u):
 def get_models():
     models = {
         "Logistic Regression": make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, random_state=SEED)),
-        "Random Forest": RandomForestClassifier(n_estimators=200, n_jobs=-1, random_state=SEED),
+        "Random Forest": RandomForestClassifier(n_estimators=150, max_depth=16, min_samples_leaf=5, n_jobs=-1, random_state=SEED),
     }
     try:
         from xgboost import XGBClassifier
@@ -73,7 +73,10 @@ if __name__ == "__main__":
     ax.set_title(f"Confusion Matrix - {name}")
     fig.tight_layout(); fig.savefig(os.path.join(ROOT, "reports/confusion_matrix.png"), dpi=150); plt.close(fig)
 
-    bundle = dict(model=model, model_name=name, feature_columns=FEATURE_NAMES, thresholds=THRESHOLDS,
+    import json
+    meta_p = os.path.join(ROOT, "data/processed/meta.json")
+    meta = json.load(open(meta_p)) if os.path.exists(meta_p) else {}
+    bundle = dict(strip_scheme=meta.get("strip_scheme", False), matched=meta.get("match", False), model=model, model_name=name, feature_columns=FEATURE_NAMES, thresholds=THRESHOLDS,
                   metrics=best.to_dict(), n_train=len(tr), n_test=len(te),
                   trained_at=datetime.datetime.now().isoformat(timespec="seconds"))
     joblib.dump(bundle, os.path.join(ROOT, "models/model.joblib"), compress=3)

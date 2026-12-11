@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if __name__ == "__main__":
     b = joblib.load(os.path.join(ROOT, "models/model.joblib"))
     cols = b["feature_columns"]
-    df = pd.read_csv(os.path.join(ROOT, "data/processed/test_urls.csv")).sample(500, random_state=1)
+    df = pd.read_csv(os.path.join(ROOT, "data/processed/test_urls.csv")).sample(200, random_state=1)
     X = pd.DataFrame([feature_vector(u) for u in df.url], columns=cols)
     ex = Explainer(b["model"], b["model_name"], cols)
     imp = pd.Series(np.abs(ex.contributions(X)).mean(0), index=cols).sort_values()
