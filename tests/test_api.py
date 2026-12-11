@@ -13,11 +13,11 @@ def client():
 
 def test_health(client):
     j = client.get("/health").json()
-    assert j["status"] == "ok" and j["n_features"] == 18
+    assert j["status"] == "ok" and j["n_features"] in (18, 36)
 
 
 def test_features_endpoint(client):
-    assert len(client.get("/features").json()) == 18
+    assert len(client.get("/features").json()) in (18, 36)
 
 
 def test_legit_scored_lower_than_phishing(client):
@@ -55,3 +55,19 @@ def test_batch_limit(client):
 def test_web_ui_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "Phishing URL Detector" in r.text
+
+
+def test_report_endpoint(client):
+    j = client.get("/report").json()
+    assert "model_comparison" in j and "adversarial" in j
+
+
+def test_reputation_helper():
+    import api
+    api.STATE["top"] = {"google.com", "bbc.co.uk", "weebly.com"}
+    assert api.reputation("https://www.google.com/") == "google.com"
+    assert api.reputation("https://news.bbc.co.uk/x") == "bbc.co.uk"
+    assert api.reputation("https://abc.weebly.com/") is None       # shared hosting is never trusted
+    assert api.reputation("http://www.google.com@evil.tk/") is None  # '@' trick
+    assert api.reputation("http://192.168.1.1/") is None
+    api.STATE["top"] = set()

@@ -1,5 +1,6 @@
 import pytest
-from features import FEATURE_NAMES, extract_features, feature_vector, normalize_url
+from features import (FEATURE_NAMES, FEATURE_NAMES_V2, extract_features, feature_vector, feature_vector_all,
+                      normalize_url, canonicalize_url)
 
 
 def test_18_features_in_fixed_order():
@@ -42,3 +43,14 @@ def test_normalize_adds_scheme():
 def test_invalid_rejected(bad):
     with pytest.raises(ValueError):
         normalize_url(bad)
+
+
+def test_extended_features():
+    assert len(FEATURE_NAMES_V2) == 36 and len(set(FEATURE_NAMES_V2)) == 36
+    v = feature_vector_all("http://abc-123.tk/Login?x=1&y=2")
+    assert len(v) == 36 and all(isinstance(x, float) for x in v)
+
+
+def test_canonicalize():
+    assert canonicalize_url("HTTPS://Www.Foo.com/") == "http://foo.com"
+    assert canonicalize_url("http://foo.com/P?Q=1") == "http://foo.com/p?q=1"

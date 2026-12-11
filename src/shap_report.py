@@ -4,7 +4,7 @@ import joblib, numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from features import feature_vector
+from features import feature_vector_all
 from explain import Explainer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,7 +13,7 @@ if __name__ == "__main__":
     b = joblib.load(os.path.join(ROOT, "models/model.joblib"))
     cols = b["feature_columns"]
     df = pd.read_csv(os.path.join(ROOT, "data/processed/test_urls.csv")).sample(200, random_state=1)
-    X = pd.DataFrame([feature_vector(u) for u in df.url], columns=cols)
+    X = pd.DataFrame([feature_vector_all(u, cols) for u in df.url], columns=cols)
     ex = Explainer(b["model"], b["model_name"], cols)
     imp = pd.Series(np.abs(ex.contributions(X)).mean(0), index=cols).sort_values()
     fig, ax = plt.subplots(figsize=(7, 6))

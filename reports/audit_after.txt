@@ -1,0 +1,10 @@
+﻿Rows per class: {0: 19147, 1: 19147} (0 = legit, 1 = phishing)
+Unique domains per class: {0: 8571, 1: 9841}
+
+       https  has_path  has_query  www  root_slash  length
+label                                                     
+0        0.0      0.87       0.17  0.0        0.01   64.55
+1        0.0      0.87       0.16  0.0        0.00   75.58
+
+Gaps -> https: 0.00 | has_path: 0.00 | length ratio: 1.17
+VERDICT: OK - classes look reasonably comparable

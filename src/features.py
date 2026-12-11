@@ -78,7 +78,7 @@ def canonicalize_url(url: str) -> str:
     rest = re.sub(r"^www\d?\.", "", rest, flags=re.I)
     if re.fullmatch(r"[^/?#]+/", rest):
         rest = rest[:-1]
-    return "http://" + rest
+    return "http://" + rest.lower()   # source datasets differ in letter case (artefact) -> lowercase everything
 
 
 def extract_features(url: str) -> dict:
@@ -126,3 +126,83 @@ def extract_features(url: str) -> dict:
 def feature_vector(url: str) -> list:
     d = extract_features(url)
     return [float(d[k]) for k in FEATURE_NAMES]
+
+
+# ---------------------------------------------------------------------------
+# Extended feature set (v2): 19 extra lexical features -> 37 total
+# ---------------------------------------------------------------------------
+import math
+from collections import Counter
+
+EXTRA_NAMES = [
+    "host_entropy", "path_entropy", "url_entropy", "longest_token", "avg_token_len", "token_count",
+    "host_vowel_ratio", "host_digit_count", "longest_digit_run", "path_depth", "host_label_count",
+    "longest_host_label", "has_long_hex", "special_char_count", "host_hyphen_count", "tld_length",
+    "ampersand_count", "has_file_ext",
+]
+FEATURE_NAMES_V2 = FEATURE_NAMES + EXTRA_NAMES
+FEATURE_DESCRIPTIONS.update({
+    "host_entropy": "Randomness (Shannon entropy) of the host name",
+    "path_entropy": "Randomness of path + query",
+    "url_entropy": "Randomness of the whole URL",
+    "longest_token": "Longest word/token in the URL",
+    "avg_token_len": "Average token length",
+    "token_count": "Number of word tokens",
+    "host_vowel_ratio": "Vowels / letters in host (low = machine-generated)",
+    "host_digit_count": "Digits inside the host name",
+    "longest_digit_run": "Longest run of consecutive digits",
+    "path_depth": "Number of path levels",
+    "host_label_count": "Dot-separated labels in host",
+    "longest_host_label": "Longest host label",
+    "has_long_hex": "1 if a 16+ character hex token exists",
+    "special_char_count": "Unusual characters in the URL",
+    "host_hyphen_count": "Hyphens inside the host",
+    "tld_length": "Length of the top-level domain",
+    "ampersand_count": "Number of '&' (query parameters)",
+    "has_file_ext": "1 if path ends in .php/.html/.asp ...",
+})
+
+
+def _entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    c, n = Counter(s), len(s)
+    return -sum(v / n * math.log2(v / n) for v in c.values())
+
+
+def extract_extra(url: str) -> dict:
+    p = urlparse(url)
+    host, path, q = (p.hostname or "").lower(), p.path, p.query
+    rest = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.\-]*://", "", url)
+    toks = [t for t in re.split(r"[^a-zA-Z0-9]+", rest) if t]
+    labs = [l for l in host.split(".") if l]
+    letters = [c for c in host if c.isalpha()]
+    digit_runs = re.findall(r"\d+", url)
+    return {
+        "host_entropy": round(_entropy(host), 4), "path_entropy": round(_entropy(path + q), 4),
+        "url_entropy": round(_entropy(rest), 4),
+        "longest_token": max((len(t) for t in toks), default=0),
+        "avg_token_len": round(sum(len(t) for t in toks) / len(toks), 4) if toks else 0.0,
+        "token_count": len(toks),
+        "host_vowel_ratio": round(sum(c in "aeiou" for c in letters) / max(len(letters), 1), 4),
+        "host_digit_count": sum(c.isdigit() for c in host),
+        "longest_digit_run": max((len(x) for x in digit_runs), default=0),
+        "path_depth": path.count("/"), "host_label_count": len(labs),
+        "longest_host_label": max((len(l) for l in labs), default=0),
+        "has_long_hex": int(bool(re.search(r"[0-9a-f]{16,}", url.lower()))),
+        "special_char_count": len(re.findall(r"[^\w\-./:?=&%]", url)),
+        "host_hyphen_count": host.count("-"), "tld_length": len(labs[-1]) if labs else 0,
+        "ampersand_count": q.count("&"),
+        "has_file_ext": int(bool(re.search(r"\.(php|html?|asp|aspx|jsp)$", path.lower()))),
+    }
+
+
+def extract_features_all(url: str) -> dict:
+    d = extract_features(url)
+    d.update(extract_extra(url))
+    return d
+
+
+def feature_vector_all(url: str, cols=None) -> list:
+    d = extract_features_all(url)
+    return [float(d[k]) for k in (cols or FEATURE_NAMES_V2)]

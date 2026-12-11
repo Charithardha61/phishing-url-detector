@@ -12,7 +12,7 @@ def run(script):
         sys.exit(r.returncode)
 
 
-if not os.path.exists(os.path.join(ROOT, "data/raw/phishing.csv")):
+if not os.path.exists(os.path.join(ROOT, "models/model.joblib")) and not os.path.exists(os.path.join(ROOT, "data/raw/phishing.csv")):
     run("generate_sample_data.py")
 if not os.path.exists(os.path.join(ROOT, "data/processed/dataset.csv")):
     run("prepare_data.py")
