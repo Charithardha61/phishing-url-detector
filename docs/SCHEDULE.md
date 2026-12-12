@@ -1,20 +1,16 @@
-# Work schedule: Wed 9 Dec -> Tue 22 Dec 2026 (Review 2)
+# Work schedule (updated Sat 12 Dec) -> Review 2 on Tue 22 Dec
 
-| Date | Day | Goal | Done when |
-|---|---|---|---|
-| 9 Dec | Wed | Project built from scratch, tests pass, pushed to GitHub | `pytest` = 27 pass, repo public/private link works |
-| 10 Dec | Thu | Run locally on your PC; fetch REAL data (OpenPhish, PhishTank, Tranco; add legit URLs WITH paths) | data/raw/*.csv real, >= 10k rows/class |
-| 11 Dec | Fri | Re-run prepare_data + train on real data; record new metrics | model_comparison.csv + confusion matrix from real data |
-| 12 Dec | Sat | SHAP global report + inspect false positives/negatives; tune lure words / TLD list | shap_summary.png, 10 FP/FN analysed |
-| 13 Dec | Sun | Adversarial test on real model; harden (e.g. add features or retrain with augmented URLs) | adversarial_results.csv before vs after |
-| 14 Dec | Mon | TC-08 frontend test, screenshots (safe / suspicious / phishing / error), UI polish | 6 screenshots saved |
-| 15 Dec | Tue | Deploy to Render; test live URL, /health, /docs | public URL works |
-| 16 Dec | Wed | Update report: Ch.5-6 status, Table 6.1 (add TC-08..TC-12), Gantt, fix /predict vs /check wording | report v2 draft |
-| 17 Dec | Thu | Build Review 2 PPT from docs/REVIEW2_CONTENT.md | 12-14 slides done |
-| 18 Dec | Fri | Record 2-min demo video (backup if internet fails); rehearsal 1 with timer | video file + 10-min run-through |
-| 19 Dec | Sat | Meet guide: show demo, collect feedback; fix issues | guide sign-off notes |
-| 20 Dec | Sun | Q&A prep (see list in REVIEW2_CONTENT.md); rehearsal 2 | can answer all 12 questions |
-| 21 Dec | Mon | FREEZE: no code changes; final test run, plagiarism check, PDF + PPT + zip backups (USB + cloud) | everything in 3 places |
-| 22 Dec | Tue | REVIEW 2 | |
-
-Rule: if a day slips, drop UI polish (14 Dec) first; never drop real data (10-11 Dec).
+| Date | Goal | Done when |
+|---|---|---|
+| Thu 10 - Fri 11 Dec | DONE: real data (PhiUSIIL + Malicious-URLs + Phishing.Database + OpenPhish), bias audit, canonicalisation, 36-feature model, reputation list, dashboard UI, 31 tests | pushed to GitHub |
+| **Sat 12 Dec** | Deploy live site on Render; screenshots; refresh Review 2 content | public URL works |
+| Sun 13 Dec | Adversarial retraining (augment training URLs with query/path padding), before/after table | detection under "append query" > 57% |
+| Mon 14 Dec | Error analysis (10 false positives / 10 false negatives) + 5-fold CV + ROC curve | table + figures saved |
+| Tue 15 Dec | Update report chapters 3-6 (status tables, Table 6.1 TC-08..TC-12, Gantt, 36 features, datasets, ethics) | report v2 draft |
+| Wed 16 Dec | Build Review 2 PPT from docs/REVIEW2_CONTENT.md | 12-14 slides |
+| Thu 17 Dec | Demo video (2 min) + rehearsal 1 | video + timed run |
+| Fri 18 Dec | Meet guide, collect feedback, fix | sign-off notes |
+| Sat 19 Dec | Q&A prep, rehearsal 2, bibliography (datasets cited) | 12 answers ready |
+| Sun 20 Dec | Plagiarism check, report formatting, final regression run | clean PDF |
+| Mon 21 Dec | FREEZE: backups in 3 places (USB, cloud, GitHub) | nothing changes |
+| Tue 22 Dec | REVIEW 2 | |

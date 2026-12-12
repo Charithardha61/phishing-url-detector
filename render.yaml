@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: phishing-detector
+    name: phishing-url-detector
     runtime: python
     plan: free
     region: singapore
-    buildCommand: "pip install -r requirements.txt"
+    buildCommand: "pip install -r requirements-deploy.txt"
     startCommand: "python start.py"
     healthCheckPath: /health
     envVars:
