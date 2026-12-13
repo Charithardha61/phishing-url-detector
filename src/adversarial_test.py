@@ -1,7 +1,8 @@
 """Robustness: apply evasion tricks to held-out phishing URLs and measure how many are still caught."""
 import os, random, re
 import joblib, pandas as pd
-from features import feature_vector_all, normalize_url, canonicalize_url, SUSPICIOUS_WORDS
+from model_io import frame
+from features import normalize_url, canonicalize_url, SUSPICIOUS_WORDS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rnd = random.Random(7)
@@ -31,7 +32,7 @@ if __name__ == "__main__":
             except ValueError: pass
         if b.get("strip_scheme"):
             urls = [canonicalize_url(u) for u in urls]
-        p = m.predict_proba(pd.DataFrame([feature_vector_all(u, cols) for u in urls], columns=cols))[:, 1]
+        p = m.predict_proba(frame(urls, cols, b.get("ngram")))[:, 1]
         if b.get("calibrator") is not None:
             p = b["calibrator"].predict(p)
         rows.append(dict(attack=name, n=len(urls), detected_pct=round((p >= .5).mean() * 100, 2),

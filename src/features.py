@@ -206,3 +206,6 @@ def extract_features_all(url: str) -> dict:
 def feature_vector_all(url: str, cols=None) -> list:
     d = extract_features_all(url)
     return [float(d[k]) for k in (cols or FEATURE_NAMES_V2)]
+
+
+FEATURE_DESCRIPTIONS["ngram_score"] = "Text-pattern score from a character 3-5-gram model (stacked feature)"

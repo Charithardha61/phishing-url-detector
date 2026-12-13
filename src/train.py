@@ -1,25 +1,34 @@
-"""Train LR / Random Forest / XGBoost on the 18-feature baseline AND the 37-feature extended set,
-pick the best, calibrate its probabilities, save models/model.joblib + reports."""
-import datetime, json, os, time
+"""Train LR / RF / XGBoost on 4 configurations, evaluate clean AND under evasion attacks, pick the most robust,
+calibrate if it helps, save models/model.joblib + reports.
+  baseline-18      18 features
+  extended-36      36 features
+  extended-36+aug  36 features + adversarial augmentation of the training set
+  stacked-37+aug   36 features + character n-gram score (stacked) + augmentation"""
+import datetime, json, os, random, time
 import joblib, numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from urllib.parse import urlparse
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, brier_score_loss, confusion_matrix, ConfusionMatrixDisplay,
                              f1_score, precision_score, recall_score, roc_auc_score)
-from sklearn.model_selection import GroupShuffleSplit
+from sklearn.model_selection import GroupKFold, GroupShuffleSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from features import FEATURE_NAMES, FEATURE_NAMES_V2, feature_vector_all
+from augment import augment_url
+from features import FEATURE_NAMES, FEATURE_NAMES_V2
+from model_io import base_frame, text_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEED = 42
 THRESHOLDS = {"low": 0.30, "high": 0.70}
-FEATURE_SETS = {"baseline-18": FEATURE_NAMES, "extended-36": FEATURE_NAMES_V2}
+CONFIGS = [("baseline-18", FEATURE_NAMES, False, False), ("extended-36", FEATURE_NAMES_V2, False, False),
+           ("extended-36+aug", FEATURE_NAMES_V2, True, False),
+           ("stacked-37+aug", FEATURE_NAMES_V2 + ["ngram_score"], True, True)]
 
 
 def registered_domain(u):
@@ -49,63 +58,100 @@ def get_models():
     return models
 
 
+def make_ngram():
+    return dict(vec=TfidfVectorizer(analyzer="char", ngram_range=(3, 5), min_df=15, max_features=20000,
+                                    sublinear_tf=True, dtype=np.float32),
+                lr=LogisticRegression(max_iter=500, C=3, solver="liblinear"))
+
+
 if __name__ == "__main__":
+    t_start = time.time()
     df = pd.read_csv(os.path.join(ROOT, "data/processed/dataset.csv"))
-    X = pd.DataFrame([feature_vector_all(u, FEATURE_NAMES_V2) for u in df.url], columns=FEATURE_NAMES_V2)
-    y = df.label.values
+    urls, y = df.url.tolist(), df.label.values
     groups = df.url.map(registered_domain).values
-    tr, te = next(GroupShuffleSplit(1, test_size=0.2, random_state=SEED).split(X, y, groups))
+    tr, te = next(GroupShuffleSplit(1, test_size=0.2, random_state=SEED).split(urls, y, groups))
     fit_i, cal_i = next(GroupShuffleSplit(1, test_size=0.15, random_state=SEED).split(tr, y[tr], groups[tr]))
     fit_idx, cal_idx = tr[fit_i], tr[cal_i]
     df.iloc[te].to_csv(os.path.join(ROOT, "data/processed/test_urls.csv"), index=False)
-    print(f"fit {len(fit_idx)} | calibrate {len(cal_idx)} | test {len(te)} | feature sets: 18 and 36")
+
+    rng = random.Random(SEED)       # adversarial copies of half the training rows (both classes, label unchanged)
+    aug_idx = [i for i in fit_idx if rng.random() < 0.5]
+    aug_urls = [augment_url(urls[i], rng) for i in aug_idx]
+    att_urls = [augment_url(urls[i], random.Random(1000 + k)) for k, i in enumerate(te)]   # attacked test set
+    print(f"fit {len(fit_idx)} (+{len(aug_idx)} adversarial copies) | calibrate {len(cal_idx)} | test {len(te)}")
+
+    print("extracting features ...", flush=True)
+    F = dict(fit=base_frame([urls[i] for i in fit_idx]), aug=base_frame(aug_urls), cal=base_frame([urls[i] for i in cal_idx]),
+             te=base_frame([urls[i] for i in te]), att=base_frame(att_urls))
+    y_fit, y_aug, y_cal, y_te = y[fit_idx], y[aug_idx], y[cal_idx], y[te]
+    g_all = np.r_[groups[fit_idx], groups[aug_idx]]
+
+    print("training character n-gram model (out-of-fold) ...", flush=True)
+    txt_all = [text_of(urls[i]) for i in fit_idx] + [text_of(u) for u in aug_urls]
+    y_all = np.r_[y_fit, y_aug]
+    ng = make_ngram()
+    Xt = ng["vec"].fit_transform(txt_all)
+    oof = np.zeros(len(y_all))
+    for a, b in GroupKFold(5).split(Xt, y_all, g_all):
+        oof[b] = make_ngram()["lr"].fit(Xt[a], y_all[a]).predict_proba(Xt[b])[:, 1]
+    ng["lr"].fit(Xt, y_all)
+    sc = lambda us: ng["lr"].predict_proba(ng["vec"].transform([text_of(u) for u in us]))[:, 1]
+    ng_score = dict(fit=oof[:len(fit_idx)], aug=oof[len(fit_idx):], cal=sc([urls[i] for i in cal_idx]),
+                    te=sc([urls[i] for i in te]), att=sc(att_urls))
+
+    def mat(part, cols, stacked):
+        m = F[part].copy()
+        if stacked:
+            m["ngram_score"] = ng_score[part]
+        return m[cols]
 
     rows, fitted = [], {}
-    for fs, cols in FEATURE_SETS.items():
+    for fs, cols, aug, stacked in CONFIGS:
+        Xtr = pd.concat([mat("fit", cols, stacked), mat("aug", cols, stacked)]) if aug else mat("fit", cols, stacked)
+        ytr = np.r_[y_fit, y_aug] if aug else y_fit
         for name, m in get_models().items():
-            t0 = time.perf_counter(); m.fit(X.iloc[fit_idx][cols], y[fit_idx]); fit_s = time.perf_counter() - t0
-            t0 = time.perf_counter(); proba = m.predict_proba(X.iloc[te][cols])[:, 1]
-            inf_ms = (time.perf_counter() - t0) / len(te) * 1000
-            pred = (proba >= 0.5).astype(int)
-            rows.append(dict(feature_set=fs, model_name=name, accuracy=accuracy_score(y[te], pred),
-                             precision=precision_score(y[te], pred), recall=recall_score(y[te], pred),
-                             f1_score=f1_score(y[te], pred), roc_auc=roc_auc_score(y[te], proba),
-                             brier=brier_score_loss(y[te], proba), train_seconds=round(fit_s, 2),
-                             inference_ms_per_url=round(inf_ms, 4)))
-            fitted[(fs, name)] = m
-            print(f"{fs:<12} {name:<20} F1={rows[-1]['f1_score']:.4f}  AUC={rows[-1]['roc_auc']:.4f}")
+            t0 = time.perf_counter(); m.fit(Xtr, ytr); fit_s = time.perf_counter() - t0
+            p = m.predict_proba(mat("te", cols, stacked))[:, 1]
+            pa = m.predict_proba(mat("att", cols, stacked))[:, 1]
+            f1c, f1a = f1_score(y_te, p >= .5), f1_score(y_te, pa >= .5)
+            rows.append(dict(feature_set=fs, model_name=name, accuracy=accuracy_score(y_te, p >= .5),
+                             precision=precision_score(y_te, p >= .5), recall=recall_score(y_te, p >= .5),
+                             f1_score=f1c, roc_auc=roc_auc_score(y_te, p), f1_attacked=f1a,
+                             robust_score=(f1c + f1a) / 2, brier=brier_score_loss(y_te, p), train_seconds=round(fit_s, 2)))
+            fitted[(fs, name)] = (m, cols, stacked)
+            print(f"{fs:<16} {name:<20} F1={f1c:.3f} AUC={rows[-1]['roc_auc']:.3f} | F1 under attack={f1a:.3f}", flush=True)
 
     res = pd.DataFrame(rows).round(4)
     res.to_csv(os.path.join(ROOT, "reports/model_comparison.csv"), index=False)
-    best = res.sort_values(["f1_score", "roc_auc"], ascending=False).iloc[0]
+    ranked = res.sort_values(["robust_score", "roc_auc"], ascending=False)
+    best = ranked.iloc[0]
+    xg = ranked[ranked.model_name == "XGBoost"]
+    if len(xg) and xg.iloc[0].robust_score >= best.robust_score - 0.01:   # XGBoost: exact fast native TreeSHAP + tiny file
+        best = xg.iloc[0]
     fs, name = best.feature_set, best.model_name
-    cols, model = FEATURE_SETS[fs], fitted[(fs, name)]
-    print(f"\nBEST: {name} on {fs}")
+    model, cols, stacked = fitted[(fs, name)]
+    print(f"\nBEST (most robust): {name} on {fs}")
 
-    # ---- probability calibration (isotonic, fitted on a held-out calibration split) ----
-    p_cal = model.predict_proba(X.iloc[cal_idx][cols])[:, 1]
-    iso = IsotonicRegression(out_of_bounds="clip").fit(p_cal, y[cal_idx])
-    p_raw = model.predict_proba(X.iloc[te][cols])[:, 1]
+    p_cal = model.predict_proba(mat("cal", cols, stacked))[:, 1]
+    iso = IsotonicRegression(out_of_bounds="clip").fit(p_cal, y_cal)
+    p_raw = model.predict_proba(mat("te", cols, stacked))[:, 1]
     p_iso = iso.predict(p_raw)
-    calib = dict(brier_before=round(brier_score_loss(y[te], p_raw), 4), brier_after=round(brier_score_loss(y[te], p_iso), 4),
-                 ece_before=round(ece(y[te], p_raw), 4), ece_after=round(ece(y[te], p_iso), 4))
+    calib = dict(brier_before=round(brier_score_loss(y_te, p_raw), 4), brier_after=round(brier_score_loss(y_te, p_iso), 4),
+                 ece_before=round(ece(y_te, p_raw), 4), ece_after=round(ece(y_te, p_iso), 4))
+    use_cal = calib["ece_after"] < calib["ece_before"]
+    calib["applied"] = bool(use_cal)
     pd.DataFrame([calib]).to_csv(os.path.join(ROOT, "reports/calibration.csv"), index=False)
     print("calibration:", calib)
 
     fig, ax = plt.subplots(figsize=(5, 4.5))
-    for p, lab in ((p_raw, "raw"), (p_iso, "calibrated")):
-        b = pd.cut(p, np.linspace(0, 1, 11), include_lowest=True)
-        g = pd.DataFrame({"p": p, "y": y[te], "b": b}).groupby("b", observed=True).agg(p=("p", "mean"), y=("y", "mean"))
+    for pp, lab in ((p_raw, "raw"), (p_iso, "calibrated")):
+        b = pd.cut(pp, np.linspace(0, 1, 11), include_lowest=True)
+        g = pd.DataFrame({"p": pp, "y": y_te, "b": b}).groupby("b", observed=True).agg(p=("p", "mean"), y=("y", "mean"))
         ax.plot(g.p, g.y, marker="o", label=lab)
     ax.plot([0, 1], [0, 1], "k--", label="perfect"); ax.set_xlabel("predicted probability"); ax.set_ylabel("observed phishing rate")
     ax.set_title("Reliability curve"); ax.legend(); fig.tight_layout()
     fig.savefig(os.path.join(ROOT, "reports/calibration.png"), dpi=150); plt.close(fig)
-
-    use_cal = calib["ece_after"] < calib["ece_before"]          # keep calibration only if it actually helps
-    calib["applied"] = bool(use_cal)
-    print("calibration applied:", use_cal)
-    p_final = p_iso if use_cal else p_raw
-    cm = confusion_matrix(y[te], (p_final >= 0.5).astype(int))
+    cm = confusion_matrix(y_te, ((p_iso if use_cal else p_raw) >= 0.5).astype(int))
     fig, ax = plt.subplots(figsize=(5, 4.5))
     ConfusionMatrixDisplay(cm, display_labels=["Legit", "Phishing"]).plot(ax=ax, cmap="Blues", colorbar=False)
     ax.set_title(f"Confusion Matrix - {name} ({fs})"); fig.tight_layout()
@@ -114,8 +160,8 @@ if __name__ == "__main__":
     meta_p = os.path.join(ROOT, "data/processed/meta.json")
     meta = json.load(open(meta_p)) if os.path.exists(meta_p) else {}
     bundle = dict(model=model, model_name=name, feature_set=fs, feature_columns=cols, thresholds=THRESHOLDS,
-                  calibrator=iso if use_cal else None, calibration=calib, strip_scheme=meta.get("strip_scheme", False),
-                  matched=meta.get("match", False), metrics=best.to_dict(), n_train=len(fit_idx), n_test=len(te),
-                  trained_at=datetime.datetime.now().isoformat(timespec="seconds"))
+                  calibrator=iso if use_cal else None, calibration=calib, ngram=ng if stacked else None,
+                  strip_scheme=meta.get("strip_scheme", False), matched=meta.get("match", False), metrics=best.to_dict(),
+                  n_train=len(fit_idx), n_test=len(te), trained_at=datetime.datetime.now().isoformat(timespec="seconds"))
     joblib.dump(bundle, os.path.join(ROOT, "models/model.joblib"), compress=3)
-    print("saved -> models/model.joblib")
+    print(f"saved -> models/model.joblib | total {time.time() - t_start:.0f}s")

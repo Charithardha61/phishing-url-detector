@@ -1,2 +1,2 @@
-brier_before,brier_after,ece_before,ece_after
-0.1127,0.1122,0.0421,0.0368
+brier_before,brier_after,ece_before,ece_after,applied
+0.0657,0.0649,0.0277,0.0108,True

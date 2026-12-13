@@ -1,0 +1,4 @@
+test,n,metric,at_0_5_pct,flagged_suspicious_or_phishing_pct
+OpenPhish live feed (phishing),300,recall,91.3,95.7
+"Phishing.Database, unseen URLs (phishing)",3000,recall,93.5,97.7
+Popular-domain homepages (legit),1000,false_positive_rate,66.1,90.6

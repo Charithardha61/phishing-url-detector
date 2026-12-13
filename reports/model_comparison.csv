@@ -1,7 +1,13 @@
-feature_set,model_name,accuracy,precision,recall,f1_score,roc_auc,brier,train_seconds,inference_ms_per_url
-baseline-18,Logistic Regression,0.6689,0.7308,0.5984,0.658,0.7655,0.201,0.08,0.0006
-baseline-18,Random Forest,0.7934,0.8281,0.7722,0.7992,0.8815,0.1416,0.59,0.0066
-baseline-18,XGBoost,0.7887,0.8162,0.7784,0.7969,0.8837,0.1398,0.99,0.0022
-extended-36,Logistic Regression,0.723,0.7885,0.6554,0.7158,0.807,0.1812,0.13,0.0006
-extended-36,Random Forest,0.8319,0.8457,0.8369,0.8413,0.914,0.1189,0.72,0.0065
-extended-36,XGBoost,0.8434,0.8624,0.84,0.851,0.9189,0.1127,1.31,0.0021
+feature_set,model_name,accuracy,precision,recall,f1_score,roc_auc,f1_attacked,robust_score,brier,train_seconds
+baseline-18,Logistic Regression,0.6689,0.7308,0.5984,0.658,0.7655,0.4659,0.562,0.201,0.22
+baseline-18,Random Forest,0.7934,0.8281,0.7722,0.7992,0.8815,0.662,0.7306,0.1416,0.87
+baseline-18,XGBoost,0.7887,0.8162,0.7784,0.7969,0.8837,0.667,0.732,0.1398,1.62
+extended-36,Logistic Regression,0.723,0.7885,0.6554,0.7158,0.807,0.6052,0.6605,0.1812,0.2
+extended-36,Random Forest,0.8319,0.8457,0.8369,0.8413,0.914,0.777,0.8091,0.1189,1.13
+extended-36,XGBoost,0.8434,0.8624,0.84,0.851,0.9189,0.7595,0.8053,0.1127,2.11
+extended-36+aug,Logistic Regression,0.7288,0.7845,0.6764,0.7264,0.8064,0.6917,0.709,0.1797,0.27
+extended-36+aug,Random Forest,0.8321,0.8425,0.8421,0.8423,0.9117,0.8352,0.8387,0.1199,1.61
+extended-36+aug,XGBoost,0.8408,0.8552,0.8438,0.8495,0.9166,0.8395,0.8445,0.1153,2.31
+stacked-37+aug,Logistic Regression,0.9006,0.9112,0.901,0.9061,0.9527,0.905,0.9056,0.0743,0.25
+stacked-37+aug,Random Forest,0.9148,0.9113,0.9306,0.9208,0.9631,0.9191,0.92,0.0669,1.7
+stacked-37+aug,XGBoost,0.9126,0.9124,0.9246,0.9185,0.9662,0.9171,0.9178,0.0657,2.4

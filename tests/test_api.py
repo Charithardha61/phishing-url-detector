@@ -13,11 +13,11 @@ def client():
 
 def test_health(client):
     j = client.get("/health").json()
-    assert j["status"] == "ok" and j["n_features"] in (18, 36)
+    assert j["status"] == "ok" and j["n_features"] in (18, 36, 37)
 
 
 def test_features_endpoint(client):
-    assert len(client.get("/features").json()) in (18, 36)
+    assert len(client.get("/features").json()) in (18, 36, 37)
 
 
 def test_legit_scored_lower_than_phishing(client):
@@ -71,3 +71,19 @@ def test_reputation_helper():
     assert api.reputation("http://www.google.com@evil.tk/") is None  # '@' trick
     assert api.reputation("http://192.168.1.1/") is None
     api.STATE["top"] = set()
+
+
+def test_features_field_and_security_headers(client):
+    r = client.post("/predict", json={"url": "http://secure-login-verify.tk/update"})
+    assert len(r.json()["features"]) in (36, 37)
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert "content-security-policy" in client.get("/").headers
+
+
+def test_rate_limit(client):
+    import api
+    old = api.LIMIT
+    api.HITS.clear(); api.LIMIT = 3
+    codes = [client.post("/predict", json={"url": "http://a-b.tk/x"}).status_code for _ in range(5)]
+    api.LIMIT = old; api.HITS.clear()
+    assert codes[:3] == [200, 200, 200] and codes[-1] == 429
