@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "PhishGuard - Phishing URL Checker",
+  "version": "1.0.0",
+  "description": "Checks the current tab's URL with the PhishGuard explainable phishing detector. Only runs when you click the icon.",
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": ["https://phishing-url-detector-ymk9.onrender.com/*", "http://127.0.0.1:8000/*"],
+  "action": {"default_popup": "popup.html", "default_title": "Check this page"}
+}
