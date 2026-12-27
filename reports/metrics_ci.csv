@@ -1,0 +1,4 @@
+metric,value,ci_low,ci_high
+F1,0.847,0.8389,0.8553
+ROC-AUC,0.9293,0.924,0.9344
+PR-AUC,0.9357,,
